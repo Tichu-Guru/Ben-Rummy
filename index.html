@@ -1118,7 +1118,7 @@ body.net-client #action-bar{padding-bottom:38px;}
         <button class="btn-opt sel" onclick="setFreezeTeams(false)">Reassign Each Hand</button>
         <button class="btn-opt" onclick="setFreezeTeams(true)">Freeze at Start</button>
       </div>
-      <div class="vp-hint" id="freezeteams-hint">Reassign Each Hand: teams/solos rebalance every hand based on VP standings (current rules). Freeze at Start: whatever teams/solos are set on Hand 1 stay locked for the whole session.</div>
+      <div class="vp-hint" id="freezeteams-hint">Reassign Each Hand: teams rebalance every hand, and any player at 75%+ of the target VP plays solo. Freeze at Start: the teams set on Hand 1 stay locked for the whole session, and nobody goes solo.</div>
     </div>
 
     <div class="setup-row" id="section-majorarcana">
@@ -1427,8 +1427,8 @@ const HELP_SECTIONS = [
 </ul>
 <p><b>Displacing a Joker:</b> if you hold the matching real card, you can swap it into a meld and kick the Joker back into your hand — where you must immediately play it (meld or layoff) before you can discard.</p>`},
 { id:'teams', title:'Team Assignment', open:false, html:`
-<p>Teams are reassigned at the start of every hand based on cumulative VP standings. With 3+ players, the top scorers go <b>solo</b> (playing for themselves) while everyone else shares one team — a rubber-band effect that keeps trailing players working together against the leader(s).</p>
-<p>How many go solo scales with player count (from 1 solo at 3P up to 3 solo at 5P+). On the very first hand of a session, there's no VP history yet, so players just split evenly by seat with no solos.</p>
+<p>Teams are reassigned at the start of every hand. With 3+ players, anyone whose total VP is at least <b>75% of the winning target</b> goes <b>solo</b> (playing for themselves) for that hand; everyone else is split into the colour teams for the player count. A lone non-solo player is a team of one, scored like a 2P player.</p>
+<p>Solo status is checked once, at the start of each hand. On the first hand nobody has VP yet, so nobody is solo. With Freeze at Start on, nobody ever goes solo.</p>
 <p>Solo players never earn team Arrow VP (positive or negative), but they <i>do</i> fully earn locked-meld bonuses and lock payouts.</p>`},
 { id:'playrummy', title:'Scoring Modes', open:false, html:`
 <p>A setup-screen setting lets the host pick one of four scoring modes on the same BZF deck (same suits, Jokers and meld rules). It applies to every player at the table. The default is Just Rummy.</p>
@@ -1782,7 +1782,7 @@ let G = {};
 
 // Setup selections
 // Bump this on every saved version so the on-screen tag always matches the filename.
-const GAME_VERSION = 'v113';
+const GAME_VERSION = 'v114';
 document.getElementById('version-tag-setup').textContent = GAME_VERSION;
 document.getElementById('version-tag-game').textContent = GAME_VERSION;
 
@@ -1911,8 +1911,8 @@ function setFreezeTeams(freeze) {
   setupFreezeTeams = freeze;
   document.querySelectorAll('#freezeteams-group .btn-opt').forEach((b,i) => b.classList.toggle('sel', freeze ? i===1 : i===0));
   document.getElementById('freezeteams-hint').textContent = freeze
-    ? 'Freeze at Start: whatever teams/solos are set on Hand 1 stay locked for the whole session.'
-    : 'Reassign Each Hand: teams/solos rebalance every hand based on VP standings (current rules).';
+    ? 'Freeze at Start: the teams set on Hand 1 stay locked for the whole session, and nobody goes solo.'
+    : 'Reassign Each Hand: teams rebalance every hand, and any player at 75%+ of the target VP plays solo.';
 }
 function setMajorArcana(on) {
   setupMajorArcana = on;
@@ -2677,13 +2677,12 @@ function scoreHand(players) {
 // ══════════════════════════════════════════════
 // TEAM ASSIGNMENT
 // ══════════════════════════════════════════════
-// Top-scoring players go solo: 3P→top 1, 4P→top 2, 5P/6P→top 3.
-// Remaining players share Team 1. 2P is unchanged (already 1v1).
-// Fixed solo-count table (no longer scales purely off n>=5 -> always 3).
-function getSoloCount(n) {
-  const table = {3:1, 4:1, 5:1, 6:2, 7:3, 8:2, 9:3, 10:4};
-  return table[n] || 0;
-}
+// Solo status (3+ players): from Hand 2 on, every player whose total VP is at least 75% of the
+// winning target plays solo for that hand. Checked once at the start of each hand; no cap on how many.
+// Everyone else is colored into teams afterwards (a lone non-solo player is a team of one).
+// 2P is unchanged (fixed 1v1, no solo concept).
+const SOLO_THRESHOLD = 0.75;
+function isPastSoloThreshold(p) { return p.totalVP >= SOLO_THRESHOLD * G.targetVP; }
 // Number of colored non-solo teams: 3-4P share one team (Blue only);
 // 5-7P split into 2 (Red/Blue); 8-10P split into 3 (Red/Blue/Green).
 function getColorTeamCount(n) {
@@ -2745,12 +2744,10 @@ function doSoloAssignment(firstHand) {
     return;
   }
   if(G.freezeTeams) return; // frozen: leave whatever Hand 1 set alone
-  // Hand 2+: fixed solo count, locked in immediately, unescapable by any Major
-  const soloCount = getSoloCount(n);
-  const sorted = shuffleArray(G.players).sort((a,b) => b.totalVP - a.totalVP);
+  // Hand 2+: every player at 75%+ of the target goes solo, locked in immediately, unescapable by any Major
   G.nextSoloTeamId = 500;
-  sorted.forEach((p,i) => {
-    if(i < soloCount) { p.team = G.nextSoloTeamId++; p.isSolo = true; }
+  G.players.forEach(p => {
+    if(isPastSoloThreshold(p)) { p.team = G.nextSoloTeamId++; p.isSolo = true; }
     else { p.isSolo = false; p.team = null; } // colored in later once Team Selection completes
   });
 }
