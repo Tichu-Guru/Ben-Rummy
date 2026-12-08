@@ -155,6 +155,8 @@ body{background:var(--bg);color:var(--text);font-family:'Crimson Pro',serif;min-
   display:block;
 }
 .btn-group{display:flex;gap:8px;flex-wrap:wrap;}
+#meldtypes-group{flex-direction:column;flex-wrap:nowrap;}
+#meldtypes-group .btn-opt{width:100%;}
 .btn-opt{
   flex:1;min-width:48px;
   background:var(--bg3);border:1px solid var(--border);
@@ -1087,6 +1089,19 @@ body.net-client #action-bar{padding-bottom:38px;}
       <div class="vp-hint" id="scoring-hint"></div>
     </div>
 
+    <div class="setup-row" id="section-meldtypes">
+      <span class="setup-label">MELD TYPES</span>
+      <div class="btn-group" id="meldtypes-group">
+        <button class="btn-opt" id="mt-AGG-btn" onclick="toggleMeldType('AGG')">Aggregates</button>
+        <button class="btn-opt sel" id="mt-SET-btn" onclick="toggleMeldType('SET')">Mixed Suit Groups</button>
+        <button class="btn-opt sel" id="mt-SF-btn" onclick="toggleMeldType('SF')">Straight Flushes</button>
+        <button class="btn-opt" id="mt-FH-btn" onclick="toggleMeldType('FH')">Full Houses</button>
+        <button class="btn-opt" id="mt-RG-btn" onclick="toggleMeldType('RG')">Running Groups</button>
+        <button class="btn-opt" id="mt-ALL-btn" onclick="toggleMeldType('ALL')">All Types</button>
+      </div>
+      <div class="vp-hint" id="meldtypes-hint"></div>
+    </div>
+
     <div class="setup-row" id="section-difficulty">
       <span class="setup-label">AI DIFFICULTY</span>
       <div class="btn-group" id="difficulty-group">
@@ -1315,8 +1330,7 @@ body.net-client #action-bar{padding-bottom:38px;}
 // ══════════════════════════════════════════════
 // CONSTANTS
 // ══════════════════════════════════════════════
-const SUITS_BASE = ['Hearts','Swords','Diamonds','Coins','Moon','Sun'];   // used with 2-4 players
-const SUITS_ALL = ['Hearts','Swords','Diamonds','Coins','Moon','Sun','Crown','Pawn']; // 8 suits, used with 5+ players
+const SUITS_ALL = ['Hearts','Swords','Diamonds','Coins','Moon','Sun','Crown','Pawn']; // suits are added in this order as player count rises
 const SUIT_ICON = {Hearts:'♥',Swords:'⚔',Diamonds:'♦',Coins:'●',Moon:'☾',Sun:'☀',Crown:'♚',Pawn:'♟'};
 const RNAME = {1:'Ace',2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'Page',12:'Knight',13:'Queen',14:'King',15:'Joker'};
 const RSHORT = {1:'A',2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'Pg',12:'Kn',13:'Q',14:'K'};
@@ -1362,7 +1376,7 @@ function buildMADeck(excludePredeal, nPlayers) {
   let maId = 0;
   MA_CARDS.forEach(def => {
     if(excludePredeal && def.timing === 'predeal') return; // Lovers/Hermit/Pan excluded when teams are frozen
-    if(nPlayers < 5 && (def.suit === 'Crown' || def.suit === 'Pawn')) return; // Crown/Pawn suits only exist at 5+ players
+    if(def.suit && SUITS_ALL.indexOf(def.suit) >= suitCountFor(nPlayers)) return; // Crown only exists at 7+ players, Pawn at 8+
     const n = def.count || 1;
     for(let i=0;i<n;i++) {
       cards.push({ maId: 'ma'+(maId++), typeId:def.id, name:def.name, numeral:def.numeral, timing:def.timing, suit:def.suit, ranks:def.ranks, desc:def.desc });
@@ -1768,7 +1782,7 @@ let G = {};
 
 // Setup selections
 // Bump this on every saved version so the on-screen tag always matches the filename.
-const GAME_VERSION = 'v105';
+const GAME_VERSION = 'v113';
 document.getElementById('version-tag-setup').textContent = GAME_VERSION;
 document.getElementById('version-tag-game').textContent = GAME_VERSION;
 
@@ -1847,6 +1861,34 @@ const SCORING_HINTS = {
   bzf: 'BZF: Star/Arrow/Radioactive VP and the lock payout (+10, plus +5 per 7/9 and +10 per Knight/King, split locker/owner). No TP VP, no doubling.',
   bzftp: 'BZF+TP: the full Star/Arrow/Radioactive/TP VP system.'
 };
+let setupMeldTypes = {SF:true, SET:true, AGG:false, FH:false, RG:false};
+const MELD_TYPE_HINTS = {
+  SF:  'Straight Flush: 3+ consecutive ranks of one suit.',
+  SET: 'Mixed Suit Group: 3+ cards of one rank, each a different suit.',
+  AGG: 'Aggregate: 2+ cards of one suit whose ranks add up to exactly 21 (Ace 1, Page 11, Knight 12, Queen 13, King 14).',
+  FH:  'Full House: 3+2 or 4+3 cards (two ranks), every card a different suit across the whole meld. Needs 5 suits (4+ players) for 3+2 and 7 suits (7+ players) for 4+3.',
+  RG:  'Running Group: 2+ consecutive ranks, every rank held in the same 2+ suits (pairs, triples or quads in sequence).'
+};
+const MELD_KEYS = ['SF','SET','AGG','FH','RG'];
+function refreshMeldTypeButtons() {
+  MELD_KEYS.forEach(x => document.getElementById('mt-'+x+'-btn').classList.toggle('sel', !!setupMeldTypes[x]));
+  document.getElementById('mt-ALL-btn').classList.toggle('sel', MELD_KEYS.every(x=>setupMeldTypes[x]));
+}
+function toggleMeldType(k) {
+  if(k === 'ALL') {
+    const allOn = MELD_KEYS.every(x=>setupMeldTypes[x]);
+    // All on -> back to the default two; otherwise turn every type on
+    MELD_KEYS.forEach(x => { setupMeldTypes[x] = allOn ? (x==='SF'||x==='SET') : true; });
+    document.getElementById('meldtypes-hint').textContent = allOn ? '' : 'All five meld types are enabled.';
+    refreshMeldTypeButtons();
+    return;
+  }
+  const on = MELD_KEYS.filter(x=>setupMeldTypes[x]);
+  if(setupMeldTypes[k] && on.length===1) return; // at least one type must stay on
+  setupMeldTypes[k] = !setupMeldTypes[k];
+  document.getElementById('meldtypes-hint').textContent = MELD_TYPE_HINTS[k];
+  refreshMeldTypeButtons();
+}
 function setScoringMode(mode) {
   setupScoringMode = mode;
   setupBZFScoring = (mode==='bzf' || mode==='bzftp');
@@ -1962,25 +2004,27 @@ function newCard(suit, rank, subtype) {
 // Copies per suit of each rank (v95 deck): Ace/2/5/8 x3, 9/Page x2, everything else x1,
 // plus exactly one Top Dog and one Top Cat Joker per suit = 26 cards per suit.
 const RANK_COPIES = {1:3, 2:3, 3:1, 4:1, 5:3, 6:1, 7:1, 8:3, 9:2, 10:1, 11:2, 12:1, 13:1, 14:1};
-function buildSuit(suit) {
+// 'Doubles' deck: every rank Ace..King (14 ranks) appears exactly twice per suit (+ TD and TC = 30 per suit).
+// Suits per player count: 2-3P 4, 4-5P 5, 6P 6, 7P 7, 8-10P 8 (added in SUITS_ALL order).
+// 9-10P: every non-Joker card is doubled (2 copies); only 1 Top Dog and 1 Top Cat per suit.
+function suitCountFor(n) { return n<=3 ? 4 : n<=5 ? 5 : Math.min(8, n); }
+function buildSuit(suit, copyMult) {
+  copyMult = copyMult || 1;
   const c = [];
   for(let r=1;r<=14;r++) {
-    for(let k=0;k<RANK_COPIES[r];k++) c.push(newCard(suit,r));
+    for(let k=0;k<RANK_COPIES[r]*copyMult;k++) c.push(newCard(suit,r));
   }
   const td = newCard(suit,15); td.role = 'TopDog'; c.push(td);
   const tc = newCard(suit,15); tc.role = 'TopCat'; c.push(tc);
-  return c; // 26 cards per suit
+  return c; // 26 cards per suit (50 at 9-10P)
 }
 
-// 2-4 players: 1 deck, 6 suits (156 cards). 5-6 players: 1 deck, 8 suits (208).
-// 7-10 players: 2 decks, 8 suits (416).
+// 2-3P: 4 suits (104). 4-5P: 5 suits (130). 6P: 6 (156). 7P: 7 (182). 8P: 8 (208). 9-10P: 8 suits doubled (400).
 function buildDeck(nPlayers) {
-  const deckCount = nPlayers >= 7 ? 2 : 1;
-  const suits = nPlayers >= 5 ? SUITS_ALL : SUITS_BASE;
+  const suits = SUITS_ALL.slice(0, suitCountFor(nPlayers));
+  const mult = nPlayers >= 9 ? 2 : 1;
   const cards = [];
-  for(let d=0;d<deckCount;d++) {
-    for(const suit of suits) cards.push(...buildSuit(suit));
-  }
+  for(const suit of suits) cards.push(...buildSuit(suit, mult));
   return shuffle(cards);
 }
 
@@ -1997,26 +2041,87 @@ function shuffle(a) {
 // ══════════════════════════════════════════════
 // Returns {valid, type, reason} 
 // type: 'SF' (straight flush) or 'SET'
+const MELD_NAMES = {SF:'Straight Flush', SET:'Mixed Suit Group', AGG:'Aggregate', FH:'Full House', RG:'Running Group'};
+function meldTypesOn() {
+  return (typeof G!=='undefined' && G && G.meldTypes) || {SF:true, SET:true};
+}
+function minMeldSize() { return meldTypesOn().AGG ? 2 : 3; }
 function validateMeld(cards) {
-  if(!cards || cards.length < 3) return {valid:false, reason:'Need 3+ cards'};
-  
+  const on = meldTypesOn();
+  if(!cards || cards.length < minMeldSize()) return {valid:false, reason:'Need '+minMeldSize()+'+ cards'};
+  if(cards.length > 8) return {valid:false, reason:'Max 8 cards per meld'};
   const jokers = cards.filter(c=>c.isJoker);
-  const nonJokers = cards.filter(c=>!c.isJoker);
-  
   if(jokers.length > 1) return {valid:false, reason:'Only 1 Joker per meld'};
-  
-  // Try SET: same rank, all different suits
-  const setSuited = trySet(cards);
-  if(setSuited.valid) return setSuited;
-  
-  // Try SF: consecutive same suit
-  const sfResult = trySF(cards);
-  if(sfResult.valid) return sfResult;
-  
-  return {valid:false, reason:'Not a valid Set or Straight Flush'};
+  if(cards.length >= 3) {
+    if(on.SET) { const r = trySet(cards); if(r.valid) return r; }
+    if(on.SF)  { const r = trySF(cards);  if(r.valid) return r; }
+  }
+  if(on.AGG) { const r = tryAgg(cards); if(r.valid) return r; }
+  if(on.FH)  { const r = tryFH(cards);  if(r.valid) return r; }
+  if(on.RG)  { const r = tryRG(cards);  if(r.valid) return r; }
+  return {valid:false, reason:'Not a valid meld for the enabled meld types'};
+}
+
+// Aggregate: 2+ same-suit cards whose ranks (Ace 1 ... King 14) add to 21. A Joker supplies the missing value (1-14).
+function tryAgg(cards) {
+  const jokers = cards.filter(c=>c.isJoker), nj = cards.filter(c=>!c.isJoker);
+  if(jokers.length > 1 || nj.length < 1 || cards.length < 2) return {valid:false};
+  if(new Set(nj.map(c=>c.suit)).size !== 1) return {valid:false};
+  if(new Set(nj.map(c=>c.rank)).size !== nj.length) return {valid:false}; // every rank must be distinct
+  const sum = nj.reduce((a,c)=>a+c.rank,0);
+  if(jokers.length === 0) { if(sum !== 21) return {valid:false}; }
+  else { const v = 21 - sum; if(v < 1 || v > 14 || nj.some(c=>c.rank===v)) return {valid:false}; } // the Joker's value must be a rank not already used
+  return {valid:true, type:'AGG', suit:nj[0].suit, isComplete: jokers.length===0}; // Joker-free Aggregates auto-lock at any size
+}
+
+// Full House: 3+2 or 4+3 cards of two ranks; every card a different suit across the whole meld (Joker fills one slot).
+function tryFH(cards) {
+  const jokers = cards.filter(c=>c.isJoker), nj = cards.filter(c=>!c.isJoker);
+  if(jokers.length > 1) return {valid:false};
+  if(cards.length !== 5 && cards.length !== 7) return {valid:false};
+  if(new Set(nj.map(c=>c.suit)).size !== nj.length) return {valid:false};
+  const nSuits = (typeof G!=='undefined' && G && G.nPlayers) ? suitCountFor(G.nPlayers) : 8;
+  if(cards.length > nSuits) return {valid:false};
+  const cnt = {}; nj.forEach(c=>{cnt[c.rank]=(cnt[c.rank]||0)+1;});
+  const counts = Object.values(cnt).sort((a,b)=>b-a);
+  if(counts.length === 0 || counts.length > 2) return {valid:false};
+  const target = cards.length===5 ? [3,2] : [4,3];
+  let ok;
+  if(jokers.length === 0) ok = counts.length===2 && counts[0]===target[0] && counts[1]===target[1];
+  else {
+    ok = false;
+    if(counts.length===2) {
+      if(counts[0]+1===target[0] && counts[1]===target[1]) ok = true;
+      if(counts[0]===target[0] && counts[1]+1===target[1]) ok = true;
+    }
+  }
+  return ok ? {valid:true, type:'FH', isComplete:false} : {valid:false};
+}
+
+// Running Group: 2+ consecutive ranks, each held in the same set of 2+ suits. Joker fills one missing card.
+function tryRG(cards) {
+  const jokers = cards.filter(c=>c.isJoker), nj = cards.filter(c=>!c.isJoker);
+  if(jokers.length > 1 || nj.length < 3) return {valid:false};
+  const byRank = {};
+  for(const c of nj) (byRank[c.rank] = byRank[c.rank]||[]).push(c);
+  const ranks = Object.keys(byRank).map(Number).sort((a,b)=>a-b);
+  if(ranks.length < 2 || ranks[ranks.length-1]-ranks[0]+1 !== ranks.length) return {valid:false};
+  for(const r of ranks) if(new Set(byRank[r].map(c=>c.suit)).size !== byRank[r].length) return {valid:false};
+  const n = Math.max(...ranks.map(r=>byRank[r].length));
+  if(n < 2) return {valid:false};
+  const full = ranks.filter(r=>byRank[r].length===n), short = ranks.filter(r=>byRank[r].length===n-1);
+  if(full.length + short.length !== ranks.length) return {valid:false};
+  if(short.length !== jokers.length) return {valid:false};
+  const key = r => byRank[r].map(c=>c.suit).sort().join('|');
+  const S = key(full[0]);
+  if(!full.every(r=>key(r)===S)) return {valid:false};
+  const Sset = new Set(S.split('|'));
+  if(short.length===1 && !byRank[short[0]].every(c=>Sset.has(c.suit))) return {valid:false};
+  return {valid:true, type:'RG', isComplete: cards.length===8 && jokers.length===0};
 }
 
 function trySet(cards) {
+  if(cards.length < 3) return {valid:false};
   const jokers = cards.filter(c=>c.isJoker);
   const nonJokers = cards.filter(c=>!c.isJoker);
   if(jokers.length > 1) return {valid:false};
@@ -2038,6 +2143,7 @@ function trySet(cards) {
 }
 
 function trySF(cards) {
+  if(cards.length < 3) return {valid:false};
   const jokers = cards.filter(c=>c.isJoker);
   const nonJokers = cards.filter(c=>!c.isJoker);
   if(jokers.length > 1) return {valid:false};
@@ -2098,13 +2204,13 @@ function awardCompletionBonus(meld, wasComplete) {
   if(owner.seat === locker.seat) {
     locker.totalVP += total;
     locker.handLockPay = (locker.handLockPay||0) + total;
-    glog(nm(locker)+' locked a '+meld.cards.length+'-card '+meld.type+' meld: +'+total+' VP lock payout.','good');
+    glog(nm(locker)+' locked a '+meld.cards.length+'-card '+(MELD_NAMES[meld.type]||meld.type)+' meld: +'+total+' VP lock payout.','good');
   } else {
     const lockerShare = Math.floor(total / 2 / 5) * 5;
     const ownerShare = total - lockerShare;
     locker.totalVP += lockerShare;  locker.handLockPay = (locker.handLockPay||0) + lockerShare;
     owner.totalVP  += ownerShare;   owner.handLockPay  = (owner.handLockPay||0)  + ownerShare;
-    glog(nm(locker)+' locked '+owner.name+'\'s '+meld.cards.length+'-card '+meld.type+' meld: '+nm(locker)+' +'+lockerShare+', '+owner.name+' +'+ownerShare+' VP (lock payout split).','good');
+    glog(nm(locker)+' locked '+owner.name+'\'s '+meld.cards.length+'-card '+(MELD_NAMES[meld.type]||meld.type)+' meld: '+nm(locker)+' +'+lockerShare+', '+owner.name+' +'+ownerShare+' VP (lock payout split).','good');
   }
 }
 // BZF mode: award immediate Star VP to the player who played those cards.
@@ -2147,6 +2253,35 @@ function rankFontStyle(rankStr) {
 }
 
 function sortSFMeld(meld) {
+  const vr = validateMeld(meld.cards);
+  if(vr.valid) meld.type = vr.type; // lay-offs/displaces can change which type a meld counts as
+  if(meld.type === 'AGG' || meld.type === 'FH' || meld.type === 'RG') {
+    const SI = c => SUITS_ALL.indexOf(c.suit);
+    const nj = meld.cards.filter(c=>!c.isJoker), jk = meld.cards.filter(c=>c.isJoker);
+    const cnt = {}; nj.forEach(c=>{cnt[c.rank]=(cnt[c.rank]||0)+1;});
+    if(meld.type === 'FH') nj.sort((a,b)=>(cnt[b.rank]-cnt[a.rank])||(a.rank-b.rank)||(SI(a)-SI(b)));
+    else nj.sort((a,b)=>(a.rank-b.rank)||(SI(a)-SI(b)));
+    // Display only: a Joker is shown right after the rank group it completes (AGG: at the end)
+    let host = null;
+    if(jk.length && meld.type === 'RG') {
+      const mx = Math.max(...Object.values(cnt));
+      const short = Object.keys(cnt).map(Number).filter(r=>cnt[r]===mx-1);
+      if(short.length) host = short[0];
+    } else if(jk.length && meld.type === 'FH') {
+      const total = nj.length + 1, target = total===5 ? [3,2] : [4,3];
+      const ranks = Object.keys(cnt).map(Number).sort((a,b)=>(cnt[b]-cnt[a])||(a-b));
+      // the group needing one more card to reach its target size; prefer the lower rank on a tie
+      for(const r of ranks.slice().sort((a,b)=>a-b)) {
+        const other = ranks.find(x=>x!==r), c1 = cnt[r]+1, c2 = other!==undefined ? cnt[other] : 0;
+        if([c1,c2].sort((a,b)=>b-a).join()===target.join()) { host = r; break; }
+      }
+    }
+    if(host !== null) {
+      let at = -1; nj.forEach((c,i)=>{ if(c.rank===host) at = i; });
+      meld.cards = [...nj.slice(0,at+1), ...jk, ...nj.slice(at+1)];
+    } else meld.cards = [...nj, ...jk];
+    return;
+  }
   if(meld.type !== 'SF') return;
   const nonJokers = meld.cards.filter(c=>!c.isJoker).sort((a,b)=>a.rank-b.rank);
   const joker = meld.cards.find(c=>c.isJoker);
@@ -2168,7 +2303,7 @@ function sortSFMeld(meld) {
 // A meld is locked (no further layoff/displace) when a player locked it (LOCK button, 5+ cards,
 // no Joker) or when it reaches 8 cards with no Joker (auto-lock).
 function isMeldLocked(meld) {
-  return !!meld.locked || (meld.cards.length >= 8 && !meld.cards.some(c=>c.isJoker));
+  return !!meld.locked || (meld.cards.length >= 8 && !meld.cards.some(c=>c.isJoker)) || (meld.type === 'AGG' && !meld.cards.some(c=>c.isJoker));
 }
 // Melds the given seat may lock right now: played into this turn, 5-7 cards, no Joker, not yet locked.
 function getLockableMelds(seat) {
@@ -2185,7 +2320,7 @@ function lockMeldNow(meld, player) {
   meld.locked = true;
   meld.isComplete = true;
   playLockSound();
-  glog((player.isHuman?'You':player.name)+' locked a '+meld.cards.length+'-card '+meld.type+' meld.','good');
+  glog((player.isHuman?'You':player.name)+' locked a '+meld.cards.length+'-card '+(MELD_NAMES[meld.type]||meld.type)+' meld.','good');
   awardCompletionBonus(meld, was);
 }
 // Human LOCK action (host-side logic; remote clients send a 'lock' intent)
@@ -2224,7 +2359,7 @@ function openLockChooser(opts, onPick) {
     const owner = G.players.find(p=>p.seat===o.seat);
     const b = document.createElement('button');
     b.style.cssText = 'display:block;width:100%;margin:4px 0;padding:8px;text-align:left;border:1px solid #888;border-radius:6px;background:#f3f0ff;cursor:pointer;';
-    b.textContent = (owner.isHuman&&owner.seat===G.currentSeat?'Your':owner.name+"'s")+' '+o.meld.type+': '+o.meld.cards.map(c=>c.displayRank+(SUIT_ICON[c.suit]||'')).join(' ');
+    b.textContent = (owner.isHuman&&owner.seat===G.currentSeat?'Your':owner.name+"'s")+' '+(MELD_NAMES[o.meld.type]||o.meld.type)+': '+o.meld.cards.map(c=>c.displayRank+(SUIT_ICON[c.suit]||'')).join(' ');
     b.onclick = ()=>{ ov.remove(); onPick(o); };
     box.appendChild(b);
   });
@@ -3286,6 +3421,7 @@ function startGame() {
     bzfScoring: setupBZFScoring,
     tpScoring: setupTPScoring,
     aiDifficulty: setupAIDifficulty,
+    meldTypes: Object.assign({}, setupMeldTypes),
     freezeTeams: setupFreezeTeams,
     majorArcana: setupMajorArcana,
     maDeck: setupMajorArcana ? buildMADeck(setupFreezeTeams, nPlayers) : [],
@@ -3486,7 +3622,7 @@ function startFool(player, card) {
   const targets = getFoolTargets();
   const meldOpts = targets.map(t=>{
     const owner = G.players.find(q=>q.seat===t.seat);
-    return { t, label:(owner.seat===player.seat?'Your':owner.name+"'s")+' '+t.meld.type+' ('+t.meld.cards.length+'): '+t.meld.cards.map(c=>c.displayRank+(SUIT_ICON[c.suit]||'')).join(' ') };
+    return { t, label:(owner.seat===player.seat?'Your':owner.name+"'s")+' '+(MELD_NAMES[t.meld.type]||t.meld.type)+' ('+t.meld.cards.length+'): '+t.meld.cards.map(c=>c.displayRank+(SUIT_ICON[c.suit]||'')).join(' ') };
   });
   openPickChooser('The Fool: lock which meld?', meldOpts, mo=>{
     const handOpts = player.hand.filter(c=>!c.isJoker).map(c=>({c, label:c.displayRank+(SUIT_ICON[c.suit]||'')+' '+(c.suit||'')}));
@@ -3510,7 +3646,7 @@ function doFool(player, card, t, handCard) {
   consumeDuringTurnMajor(player, card);
   if(G.mustUseCardId===handCard.id) { G.mustUseCardId = null; G.discardPickSnapshot = null; }
   G.selectedCards = (G.selectedCards||[]).filter(c=>c.id!==handCard.id);
-  glog('You play The Fool: '+handCard.displayRank+' placed into a '+meld.cards.length+'-card '+meld.type+' meld — it is locked!','good');
+  glog('You play The Fool: '+handCard.displayRank+' placed into a '+meld.cards.length+'-card '+(MELD_NAMES[meld.type]||meld.type)+' meld — it is locked!','good');
   if(player.hand.length===0) {
     if(player.ginEligible) { triggerGoOut(player.seat, true); return; }
     glog('Hand empty via The Fool — drawing 3 cards.','info');
@@ -4305,7 +4441,7 @@ function humanMeld() {
   if (NET.mode==='join') { netSendIntent('meld', {cardIds:G.selectedCards.map(c=>c.id)}); G.selectedCards=[]; renderHumanHand(); updateActionButtons(); return; }
   if(G.phase !== 'act') return setStatus('Draw a card first.');
   const sel = G.selectedCards;
-  if(sel.length < 3) return setStatus('Select 3+ cards to meld.');
+  if(sel.length < minMeldSize()) return setStatus('Select '+minMeldSize()+'+ cards to meld.');
 
   const result = validateMeld(sel);
   if(!result.valid) return setStatus('Invalid meld: '+result.reason);
@@ -4370,12 +4506,7 @@ function humanMeld() {
 // Check if ALL selected cards can be added sequentially to a meld
 function canLayoffAll(cards, meld) {
   if(meld.cards.length + cards.length > 8) return false;
-  let testCards = [...meld.cards];
-  for(const card of cards) {
-    testCards.push(card);
-    if(!validateMeld(testCards).valid) return false;
-  }
-  return true;
+  return validateMeld([...meld.cards, ...cards]).valid; // the finished meld must be valid
 }
 
 function humanLayoff() {
@@ -4679,7 +4810,7 @@ function updateMeldPreview() {
   preview.style.display='block';
   if(result.valid) {
     preview.className='meld-preview show valid';
-    preview.textContent='✓ Valid '+result.type+(result.isComplete?' COMPLETE':'');
+    preview.textContent='✓ Valid '+(MELD_NAMES[result.type]||result.type)+(result.isComplete?' COMPLETE':'');
   } else {
     preview.className='meld-preview show invalid';
     preview.textContent='✗ '+result.reason;
@@ -5007,6 +5138,7 @@ function aiAct(player) {
       }
       if(laidOff) break;
     }
+    if(!laidOff) { const r = aiMultiLayoff(player); if(r==='done') return true; if(r) laidOff = true; }
   }
 
   // Lock any Joker-free 5+ card meld this AI just played into (the locker collects any lock payout)
@@ -5031,9 +5163,57 @@ function aiAct(player) {
   return false;
 }
 
+
+// AI: multi-card lay-off onto Full Houses / Running Groups, where a single card never yields a valid meld
+// (e.g. a whole rank in the same suits, or one card to each rank group). Jokers are never used here.
+// Returns false (nothing played), true (played), or 'done' (turn ended).
+function aiMultiLayoff(player) {
+  const on = meldTypesOn();
+  if(!(on.FH || on.RG)) return false;
+  const hand = player.hand.filter(c=>!c.isJoker);
+  if(hand.length < 2) return false;
+  for(const p of G.players) {
+    for(const meld of p.tableau) {
+      if(meld.type !== 'FH' && meld.type !== 'RG') continue;
+      if(isMeldLocked(meld)) continue;
+      const room = 8 - meld.cards.length;
+      const owner = G.players.find(q=>q.seat===meld.ownerIdx);
+      const isOpp = owner && owner.team !== player.team;
+      for(let k=2; k<=Math.min(4,room,hand.length); k++) {
+        for(const combo of combinations(hand, k)) {
+          if(isOpp && combo.some(c=>c.isArrow)) continue;
+          if(!canLayoffAll(combo, meld)) continue;
+          combo.forEach(c=>{ const i=player.hand.findIndex(h=>h.id===c.id); if(i>=0) player.hand.splice(i,1); meld.cards.push(c); });
+          const wasComp = meld.isComplete;
+          const res = validateMeld(meld.cards);
+          meld.isComplete = res.isComplete || false;
+          sortSFMeld(meld);
+          playCardSound();
+          if(isMeldLocked(meld)) playLockSound();
+          if(combo.some(c=>c.isTopCat)) playMeowSound();
+          awardStarVP(combo, player);
+          awardCompletionBonus(meld, wasComp);
+          glog(player.name+' lays off '+combo.map(c=>c.displayRank).join(',')+' onto a '+(MELD_NAMES[meld.type]||meld.type),'info');
+          if(player.hand.length === 0) {
+            if(player.ginEligible) { showAIThinking(false); triggerGoOut(player.seat, true); return 'done'; }
+            glog(player.name+' draws 3 (emptied hand via layoff).','info');
+            for(let i=0;i<3;i++) if(G.deck.length) player.hand.push(G.deck.pop());
+            showAIThinking(false);
+            advanceTurn();
+            return 'done';
+          }
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function findBestMeld(hand) {
   // Try all combinations of 3+ cards
-  for(let size=Math.min(6,hand.length);size>=3;size--) {
+  const _on = meldTypesOn(), _max = (_on.AGG||_on.FH||_on.RG) ? 8 : 6;
+  for(let size=Math.min(_max,hand.length);size>=minMeldSize();size--) {
     const combo = findMeldOfSize(hand,size);
     if(combo) return combo;
   }
@@ -5328,7 +5508,7 @@ function makeMeldBlock(meld, pi, mi) {
     // Collapsed: show only colored strips side by side
     const badge=document.createElement('span');
     badge.className='meld-type-badge';
-    badge.textContent='✦ '+meld.type+' ×6';
+    badge.textContent='✦ '+(MELD_NAMES[meld.type]||meld.type)+' ×6';
     block.appendChild(badge);
     meld.cards.forEach(card=>{
       const strip=document.createElement('div');
@@ -5350,7 +5530,7 @@ function makeMeldBlock(meld, pi, mi) {
     // Normal: full meld cards
     const badge=document.createElement('span');
     badge.className='meld-type-badge';
-    badge.textContent=(meld.isComplete?'✦ ':'')+meld.type;
+    badge.textContent=(meld.isComplete?'✦ ':'')+(MELD_NAMES[meld.type]||meld.type);
     block.appendChild(badge);
 
     const meldJoker = getMeldJoker(meld);
@@ -5614,7 +5794,7 @@ function updateActionButtons() {
   set('btn-draw-deck', isHumanTurn && phase==='draw' && G.deck.length>0);
   set('btn-draw-dis',  isHumanTurn && phase==='draw' && G.discardPile.length>0);
   set('btn-back',      isHumanTurn && phase==='act' && !!G.discardPickSnapshot);
-  set('btn-meld',      isHumanTurn && hasDrawn && hasSel && G.selectedCards.length>=3);
+  set('btn-meld',      isHumanTurn && hasDrawn && hasSel && G.selectedCards.length>=minMeldSize());
   set('btn-layoff',    isHumanTurn && hasDrawn && (G.layoffSelectMode || (hasSel && G.selectedCards.length>=1)));
 
   // Update layoff button label
