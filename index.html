@@ -1782,7 +1782,7 @@ let G = {};
 
 // Setup selections
 // Bump this on every saved version so the on-screen tag always matches the filename.
-const GAME_VERSION = 'v114';
+const GAME_VERSION = 'v115';
 document.getElementById('version-tag-setup').textContent = GAME_VERSION;
 document.getElementById('version-tag-game').textContent = GAME_VERSION;
 
@@ -3997,7 +3997,7 @@ function dealNewHandContinue(firstHand) {
   G.layoffTargets = [];
   
   // Clear hands, tableaux, and per-hand flags
-  G.players.forEach(p => { p.hand=[]; p.tableau=[]; p.hadTurnThisHand=false; p.hadMoreThanOneTurn=false; p.ginEligible=false; p.goOutPosition=null; p.goOutIsGin=false; p.handStarVP=0; p.handLockPay=0; });
+  G.players.forEach(p => { p.hand=[]; p.tableau=[]; p.hadTurnThisHand=false; p.ginEligible=false; p.goOutPosition=null; p.goOutIsGin=false; p.handStarVP=0; p.handLockPay=0; });
   
   // Deal 13 cards each
   for(let i=0;i<13;i++) {
@@ -4063,8 +4063,6 @@ function advanceTurn() {
   // Mark the player who just finished as having had their turn this hand
   const justFinished = G.players.find(p=>p.seat===G.currentSeat);
   if(justFinished && !justFinished.goOutPosition) {
-    // Only update hadMoreThanOneTurn if they haven't gone out
-    if(justFinished.hadTurnThisHand) justFinished.hadMoreThanOneTurn = true;
     justFinished.hadTurnThisHand = true;
   }
 
@@ -4144,6 +4142,7 @@ function triggerGoOut(outPlayerSeat, isGin) {
   const outPlayer = G.players.find(p=>p.seat===outPlayerSeat);
   if(!outPlayer) return;
 
+  const hadPriorTurn = !!outPlayer.hadTurnThisHand; // finished at least one earlier turn this hand?
   outPlayer.hadTurnThisHand = true;
   outPlayer.goOutIsGin = isGin;
 
@@ -4155,7 +4154,7 @@ function triggerGoOut(outPlayerSeat, isGin) {
 
   // If this is the player's first play (hadTurnThisHand just set), check if others also went out first play
   let position;
-  if(!outPlayer.hadMoreThanOneTurn) {
+  if(!hadPriorTurn) {
     // First play of the hand — always Laoda (position 1)
     position = 1;
   } else {
